@@ -19,7 +19,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0}
 body{font-family:Tahoma,"Geeza Pro","Noto Naskh Arabic","Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--tx);line-height:1.6;padding-bottom:84px}
-header{background:var(--pri);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 12px 12px}
+header{background:var(--pri);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 12px 12px;position:sticky;top:0;z-index:60} /* v3.5.1: شريط العنوان ثابت فوق أثناء التمرير */
 .hrow{display:flex;align-items:center;gap:10px}
 .hrow img{width:40px;height:40px;border-radius:10px}
 .hrow h1{font-size:18px;margin:0;flex:1}
@@ -284,6 +284,10 @@ table.lg td.ed{box-shadow:inset 0 -2px 0 #f0a500}
     </div>
     <div class="row2"><button class="pri" id="saveSet">حفظ</button><button id="resetSet" class="mini">إرجاع الافتراضي</button></div>
   </div>
+  <div class="box"><h2>نسخة الموظف</h2>
+    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:700"><input type="checkbox" id="showSalary" style="width:20px;height:20px"> إظهار زر المرتب 💰 للموظفين</label>
+    <p class="note">لو شلتها، الموظف مش بيشوف زر كارت المرتب خالص. التغيير بيتبعت لجوجل شيت فورا وبيوصل للموظفين مع أقرب 🔄 تحديث عندهم.</p>
+  </div>
   <div class="box"><h2>قاعدة بيانات جوجل شيت</h2>
     <p class="note">الصق رابط تطبيق الويب بعد نشر سكريبت جوجل. الرفع بيتم تلقائي بعد كل رفع ملف جروب، والتعديلات اليدوية بتتبعت لحظيا، والموظف بيتحدث منها بزرار التحديث.</p>
     <div class="syncrow"><input id="syncUrl" type="text" placeholder="https://script.google.com/macros/s/…/exec"><button class="pri" id="syncSave">حفظ الرابط</button></div>
@@ -483,7 +487,7 @@ function computeEmployee(events, emp, y, m, rep, S, mp){
 </script>
 <script>
 /* ===== الواجهة والتخزين والتصدير ===== */
-const APP_VERSION='3.5.0';
+const APP_VERSION='3.5.1';
 /* ===== مزامنة جوجل شيت: الصق رابط تطبيق الويب هنا (أو من الإعدادات في نسخة المدير) ===== */
 const SYNC_URL='https://script.google.com/macros/s/AKfycbwhghqCRtl4OAW-_s5sUEFf3BTL-lLKSazC2MBc5CU3aLlHk00iFyr5UsH3KMv6sjZ1nQ/exec';
 const SYNC_TOKEN='ATT-7F3D9A2C4E81B6D5';
@@ -556,6 +560,10 @@ function filterOwn(evs){
   return top?evs.filter(e=>e.s===top):[];
 }
 function ymd(ts){const d=new Date(ts);return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0');}
+/* v3.5.1: جوجل شيت أحيانا بيحوّل "2026-11-27" أو "16:00" لخلية تاريخ حقيقية، والقراءة بترجعها كنص طويل — نرجّعها للصيغة الأصلية */
+const EN_MONTHS={Jan:1,Feb:2,Mar:3,Apr:4,May:5,Jun:6,Jul:7,Aug:8,Sep:9,Oct:10,Nov:11,Dec:12};
+function normCellDate(v){const s=String(v==null?'':v);const m=/^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);if(m)return m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');const g=/^\w{3} (\w{3}) (\d{1,2}) (\d{4}) /.exec(s);if(g&&EN_MONTHS[g[1]])return g[3]+'-'+String(EN_MONTHS[g[1]]).padStart(2,'0')+'-'+g[2].padStart(2,'0');return s;}
+function normCellTime(v){const s=String(v==null?'':v);const m=/^(\d{1,2}):(\d{2})/.exec(s);if(m)return m[1].padStart(2,'0')+':'+m[2];const g=/^\w{3} \w{3} \d{1,2} \d{4} (\d{1,2}):(\d{2})/.exec(s);if(g)return g[1].padStart(2,'0')+':'+g[2];return s;}
 let CUR={y:0,m:0,rep:0};
 function curFromInputs(){const [y,m]=$('#monthSel').value.split('-').map(Number);const rp=$('#repDate').value.split('-').map(Number);CUR={y,m,rep:Date.UTC(rp[0],rp[1]-1,rp[2])};}
 function initControls(reset){
@@ -799,7 +807,7 @@ function downloadBlob(blob,name){const a=document.createElement('a');a.href=URL.
 /* ===== الموظفون والإعدادات ===== */
 function renderEmps(){
   $('#empBody').innerHTML=SET.emps.map((e,i)=>'<tr><td><input data-i="'+i+'" data-f="name" value="'+esc(e.name)+'"></td><td><input data-i="'+i+'" data-f="key" value="'+esc(e.key)+'"></td><td><input type="number" data-i="'+i+'" data-f="salary" value="'+e.salary+'"></td><td><input type="number" step="0.5" data-i="'+i+'" data-f="shift" value="'+e.shift+'"></td><td style="text-align:center"><input type="checkbox" data-i="'+i+'" data-f="noAtt"'+(e.noAtt?' checked':'')+'></td><td><button class="mini" data-del="'+i+'">حذف</button></td></tr>').join('');
-  $('#offDays').value=SET.offDays;$('#evFrom').value=SET.eveningFrom;$('#evOut').value=SET.eveningOut.join(':');$('#moOut').value=SET.morningOut.join(':');$('#dOrder').value=SET.dateOrder;$('#themeSel').value=SET.theme;
+  $('#offDays').value=SET.offDays;$('#evFrom').value=SET.eveningFrom;$('#evOut').value=SET.eveningOut.join(':');$('#moOut').value=SET.morningOut.join(':');$('#dOrder').value=SET.dateOrder;$('#themeSel').value=SET.theme;$('#showSalary').checked=SET.showSalary!==false;
   $('#rTamara').value=SET.rTamara;$('#rTabby').value=SET.rTabby;$('#rMora').value=SET.rMora;$('#rKora').value=SET.rKora;$('#rHawa').value=SET.rHawa;$('#rHuaw').value=SET.rHuaw;
 }
 $('#empBody').addEventListener('input',e=>{const i=e.target.dataset.i,f=e.target.dataset.f;if(i===undefined)return;SET.emps[i][f]=f==='noAtt'?!!e.target.checked:((f==='salary'||f==='shift')?+e.target.value:e.target.value);save(K('settings'),SET);});
@@ -807,6 +815,11 @@ $('#empBody').addEventListener('click',e=>{const d=e.target.dataset.del;if(d===u
 $('#addEmp').onclick=()=>{SET.emps.push({key:'',name:'',salary:3000,shift:8});save(K('settings'),SET);renderEmps();};
 $('#addEmpNA').onclick=()=>{SET.emps.push({key:'na'+Date.now().toString(36),name:'',salary:3000,shift:8,noAtt:true});save(K('settings'),SET);renderEmps();toast('اكتب الاسم والراتب');};
 function tm(v,def){const m=/^(\d{1,2})[:.](\d{2})$/.exec(v.trim());return m?[+m[1],+m[2]]:def;}
+$('#showSalary').onchange=e=>{ /* v3.5.1: إظهار/إخفاء زر المرتب عند الموظفين — بيتزامن عبر جوجل شيت */
+  SET.showSalary=!!e.target.checked;save(K('settings'),SET);
+  toast(SET.showSalary?'زر المرتب هيظهر للموظفين ✅':'زر المرتب اتخفى من الموظفين');
+  pushConfig().then(ok=>{if(!ok)toast('اتحفظ على جهازك — هيتزامن مع أقرب رفع على جوجل');});
+};
 $('#saveSet').onclick=()=>{SET.offDays=+$('#offDays').value||0;SET.eveningFrom=+$('#evFrom').value||16;SET.eveningOut=tm($('#evOut').value,[23,30]);SET.morningOut=tm($('#moOut').value,[15,30]);SET.dateOrder=$('#dOrder').value;SET.rTamara=+$('#rTamara').value||0;SET.rTabby=+$('#rTabby').value||0;SET.rMora=+$('#rMora').value||0;SET.rKora=+$('#rKora').value||0;SET.rHawa=+$('#rHawa').value||0;SET.rHuaw=+$('#rHuaw').value||0;save(K('settings'),SET);toast('تم حفظ الإعدادات');build();};
 $('#resetSet').onclick=()=>{if(confirm('إرجاع الإعدادات الافتراضية؟')){SET=JSON.parse(JSON.stringify(DEF_SETTINGS));ensureRates();save(K('settings'),SET);renderEmps();applyTheme();build();}};
 
@@ -870,11 +883,18 @@ function buildUploadRows(){
   for(const k in cnt){ const top=Object.keys(cnt[k]).sort((a,b)=>cnt[k][b]-cnt[k][a])[0]; if(top&&!(top in smap)) smap[top]=k; }
   return dedupeEv(DATA.events).map(e=>[smap[e.s]||'',e.ts,e.k,e.t?(e.t[0]+':'+String(e.t[1]).padStart(2,'0')):'',e.s]);
 }
+/* v3.5.1: قواعد الحساب + إعدادات تتشارك مع الموظفين عبر جوجل شيت */
+function rulesObj(){return {last:(DATA&&DATA.last)||0,offDays:SET.offDays,eveningFrom:SET.eveningFrom,eveningOut:SET.eveningOut,morningOut:SET.morningOut,dateOrder:SET.dateOrder,rTamara:SET.rTamara,rTabby:SET.rTabby,rMora:SET.rMora,rKora:SET.rKora,rHawa:SET.rHawa,rHuaw:SET.rHuaw,showSalary:SET.showSalary!==false};}
+async function pushConfig(){ /* مزامنة الإعدادات فورا بدون رفع ملف الجروب */
+  if(!syncCfg().url)return false;
+  try{ await sget({token:SYNC_TOKEN,action:'config',config:{emps:SET.emps,rules:rulesObj()}}); return true; }catch(e){ return false; }
+}
 async function syncUpload(silent){
   if(!syncCfg().url){ if(!silent)toast('مفيش رابط مزامنة — ضيفه من الإعدادات'); return false; }
+  if(!DATA||!DATA.events||!DATA.events.length){ if(!silent)toast('مفيش بيانات على الجهاز للرفع — ارفع ملف الجروب الأول'); return false; } /* v3.5.1: حماية من رفع فاضي */
   try{
     if(!silent)toast('جاري الرفع على جوجل شيت...');
-    const config={emps:SET.emps,rules:{last:DATA.last,offDays:SET.offDays,eveningFrom:SET.eveningFrom,eveningOut:SET.eveningOut,morningOut:SET.morningOut,dateOrder:SET.dateOrder,rTamara:SET.rTamara,rTabby:SET.rTabby,rMora:SET.rMora,rKora:SET.rKora,rHawa:SET.rHawa,rHuaw:SET.rHuaw}};
+    const config={emps:SET.emps,rules:rulesObj()};
     const j=await spost({token:SYNC_TOKEN,action:'upload',events:buildUploadRows(),config});
     toast('تم رفع '+j.n+' تسجيل على جوجل شيت ✅');
     const st=$('#syncStat'); if(st)st.textContent='آخر رفع ناجح: '+new Date().toLocaleString('ar-EG');
@@ -885,15 +905,21 @@ async function syncUpload(silent){
 }
 async function syncDownloadAll(){ /* استرجاع نسخة المدير كاملة (جهاز جديد مثلا) */
   const j=await sget({action:'read',emp:'ALL',token:SYNC_TOKEN});
-  DATA={events:dedupeEv(j.events.map(r=>({k:r[2],ts:+r[1],s:r[4],...((typeof r[3]==='string'&&/^\d{1,2}:\d{2}$/.test(r[3]))?{t:[+r[3].split(':')[0],+r[3].split(':')[1],'']}:{})}))),months:{},last:0,fileName:'جوجل شيت'};
-  for(const e of DATA.events){const dd=new Date(e.ts);DATA.months[dd.getUTCFullYear()+'-'+String(dd.getUTCMonth()+1).padStart(2,'0')]=1;if(e.ts>DATA.last)DATA.last=e.ts;}
-  if(j.config&&j.config.emps){SET.emps=j.config.emps;Object.assign(SET,j.config.rules||{});save(K('settings'),SET);renderEmps();applyTheme();}
-  EDITS={};for(const r of j.edits){if(!/^\d{4}-\d{1,2}$/.test(String(r[1])))continue;(EDITS[r[0]]=EDITS[r[0]]||{})[r[1]]=(EDITS[r[0]][r[1]]||{});(EDITS[r[0]][r[1]][r[2]]=EDITS[r[0]][r[1]][r[2]]||{})[r[3]]=r[4];}
-  ADDS=(j.adds||[]).map(r=>({id:String(r[0]),emp:String(r[1]),date:String(r[2]),cat:String(r[3]),qty:+r[4]||0,amount:+r[5]||0}));
-  PUNCHES=(j.punches||[]).map(r=>({id:String(r[0]),emp:String(r[1]),date:String(r[2]),time:String(r[3]),kind:String(r[4])}));
+  /* v3.5.1: لو جوجل رجّع فاضي والجهاز فيه بيانات — نحافظ على المحلي وما نمسحش */
+  const keepLocal=!(j.events&&j.events.length)&&DATA&&DATA.events&&DATA.events.length;
+  if(!keepLocal){
+    DATA={events:dedupeEv((j.events||[]).map(r=>({k:r[2],ts:+r[1],s:r[4],...((typeof r[3]==='string'&&/^\d{1,2}:\d{2}$/.test(r[3]))?{t:[+r[3].split(':')[0],+r[3].split(':')[1],'']}:{})}))),months:{},last:0,fileName:'جوجل شيت'};
+    for(const e of DATA.events){const dd=new Date(e.ts);DATA.months[dd.getUTCFullYear()+'-'+String(dd.getUTCMonth()+1).padStart(2,'0')]=1;if(e.ts>DATA.last)DATA.last=e.ts;}
+  }
+  if(j.config&&j.config.emps&&j.config.emps.length){SET.emps=j.config.emps;Object.assign(SET,j.config.rules||{});save(K('settings'),SET);renderEmps();applyTheme();}
+  EDITS={};for(const r of (j.edits||[])){if(!/^\d{4}-\d{1,2}$/.test(String(r[1])))continue;(EDITS[r[0]]=EDITS[r[0]]||{})[r[1]]=(EDITS[r[0]][r[1]]||{});(EDITS[r[0]][r[1]][r[2]]=EDITS[r[0]][r[1]][r[2]]||{})[r[3]]=r[4];}
+  applyPendingEdits();
+  ADDS=mergeLocalAdds((j.adds||[]).map(r=>({id:String(r[0]),emp:String(r[1]),date:normCellDate(r[2]),cat:String(r[3]),qty:+r[4]||0,amount:+r[5]||0})));
+  PUNCHES=mergeLocalPunches((j.punches||[]).map(r=>({id:String(r[0]),emp:String(r[1]),date:normCellDate(r[2]),time:normCellTime(r[3]),kind:String(r[4])})));
   save(K('adds'),ADDS);save(K('punches'),PUNCHES);
   save(K('edits'),EDITS); save(K('data'),DATA);
-  initControls(true);build();toast('تم تنزيل البيانات من جوجل ✅');
+  initControls(true);build();
+  if(keepLocal)toast('⚠️ جوجل شيت فاضي — بيانات جهازك محفوظة. اضغط ⬆️ رفع واختار ملف الجروب لاسترجاعها');else toast('تم تنزيل البيانات من جوجل ✅');
 }
 async function syncDownload(){ /* الموظف: بياناته هو بس */
   const key=SET.emps[0].key;
@@ -914,12 +940,13 @@ async function syncDownload(){ /* الموظف: بياناته هو بس */
   const dvk=String(j.v||'')+'|'+String(j.updated||''); const dvOld=load(K('dv'),'');
   if(dvOld&&dvOld!==dvk&&!syncDownload.quiet) setTimeout(()=>toast('تم تحديث البيانات ✅'),300);
   save(K('dv'),dvk);
-  EDITS={};for(const r of j.edits){if(!/^\d{4}-\d{1,2}$/.test(String(r[1])))continue;(EDITS[r[0]]=EDITS[r[0]]||{})[r[1]]=(EDITS[r[0]][r[1]]||{});(EDITS[r[0]][r[1]][r[2]]=EDITS[r[0]][r[1]][r[2]]||{})[r[3]]=r[4];}
-  ADDS=(j.adds||[]).map(r=>({id:String(r[0]),emp:String(r[1]),date:String(r[2]),cat:String(r[3]),qty:+r[4]||0,amount:+r[5]||0}));
-  PUNCHES=(j.punches||[]).map(r=>({id:String(r[0]),emp:String(r[1]),date:String(r[2]),time:String(r[3]),kind:String(r[4])}));
+  EDITS={};for(const r of (j.edits||[])){if(!/^\d{4}-\d{1,2}$/.test(String(r[1])))continue;(EDITS[r[0]]=EDITS[r[0]]||{})[r[1]]=(EDITS[r[0]][r[1]]||{});(EDITS[r[0]][r[1]][r[2]]=EDITS[r[0]][r[1]][r[2]]||{})[r[3]]=r[4];}
+  applyPendingEdits();
+  ADDS=mergeLocalAdds((j.adds||[]).map(r=>({id:String(r[0]),emp:String(r[1]),date:normCellDate(r[2]),cat:String(r[3]),qty:+r[4]||0,amount:+r[5]||0})));
+  PUNCHES=mergeLocalPunches((j.punches||[]).map(r=>({id:String(r[0]),emp:String(r[1]),date:normCellDate(r[2]),time:normCellTime(r[3]),kind:String(r[4])})));
   save(K('adds'),ADDS);save(K('punches'),PUNCHES);
   save(K('edits'),EDITS); save(K('data'),DATA);
-  initControls(true);build();
+  initControls(true);build();applySalaryBtn();
 }
 async function empUpdate(){ /* زرار الموظف: يحدث التطبيق والداتا في نفس الوقت */
   const b=$('#btnUpd2'); b.disabled=true; toast('جاري التحديث...');
@@ -948,6 +975,8 @@ function applyEdits(r){
     for(const f in dm[d]) if(f in row) row[f]=dm[d][f]; }
 }
 let editQueue=load(K('editq'),{}); let editTimer=null;
+/* v3.5.1: التعديلات اللي لسه في قائمة الإرسال تفضل ظاهرة بعد أي تنزيل */
+function applyPendingEdits(){for(const k in editQueue){const it=editQueue[k];(EDITS[it.emp]=EDITS[it.emp]||{});(EDITS[it.emp][it.month]=EDITS[it.emp][it.month]||{});(EDITS[it.emp][it.month][it.day]=EDITS[it.emp][it.month][it.day]||{})[it.field]=it.value;}}
 async function flushEdits(){
   if(!syncCfg().url)return;
   for(const k of Object.keys(editQueue)){
@@ -1015,6 +1044,10 @@ async function flushAdds(){
     catch(e){ toast('تعذر إرسال الإضافة لجوجل — هيتحاول تاني مع أقرب مزامنة'); break; }
   }
 }
+/* v3.5.1: دمج بدل الاستبدال — أي إضافة أو تصحيح محلي لسه في قائمة الإرسال ما يضيعش مع التنزيل، وأي حذف متعلق ما يرجعش */
+function pendingSet(act){const s=new Set();for(const q of addQueue)if(q.action===act)s.add(String(q.id));return s;}
+function mergeLocalAdds(server){const del=pendingSet('deladd');const out=server.filter(a=>!del.has(a.id));const pend=pendingSet('add');for(const a of ADDS)if(pend.has(String(a.id))&&!out.some(x=>x.id===String(a.id)))out.push(a);return out;}
+function mergeLocalPunches(server){const del=pendingSet('delpunch');const out=server.filter(a=>!del.has(a.id));const pend=pendingSet('punch');for(const a of PUNCHES)if(pend.has(String(a.id))&&!out.some(x=>x.id===String(a.id)))out.push(a);return out;}
 /* v3.5.0: جدول كل الموظفين للتصنيف — 3 أعمدة: صف أسماء وتحته صف إدخال، وهكذا. الخانات متاحة للتعديل طوال الشهر: بتتملي بالموجود، والحفظ بيحدث الداتا */
 function openAddModal(catId){
   const c=catOf(catId); if(!c)return;
@@ -1126,42 +1159,33 @@ async function trustedNow(){
   return {ms:Date.now(),src:'phone'};
 }
 /* أحدث شهر كارته متفعل: الشهر الحالي أو اللي قبله (لو بياناته موجودة) */
+/* v3.5.1: بطلب المدير (28/11) الكارت بيعرض الشهر الحالي أثناء الشهر في أي وقت — قفل "4 العصر آخر الشهر" اتلغى، والرقم السري لسه مطلوب */
 function empCardFor(ms){
   if(!REPORT||!REPORT.res.length)return null;
-  const emp=SET.emps[0], cm={y:CUR.y,m:CUR.m};
-  const pm=cm.m===1?{y:cm.y-1,m:12}:{y:cm.y,m:cm.m-1};
-  if(ms>=actMs(cm.y,cm.m)) return REPORT.res[0];
-  if(ms>=actMs(pm.y,pm.m)&&DATA&&DATA.months&&DATA.months[pm.y+'-'+p2(pm.m)]){
-    const r=computeFor(emp,pm.y,pm.m,Date.UTC(pm.y,pm.m,1)); if(r&&!r.missing) return r;
-  }
-  return null;
+  return REPORT.res[0];
 }
 function lockedHtml(){
   const y=CUR.y?CUR.y:new Date().getFullYear(), m=CUR.m?CUR.m:new Date().getMonth()+1;
   return '<div class="lockmsg"><div class="ic">🔒</div>كارت المرتب مقفول لحد آخر الشهر.<br>بيتفتح <b>'+fmtAct(y,m)+'</b> (بتوقيت السعودية).</div>';
 }
+function applySalaryBtn(){const b=$('#btnCard');if(b)b.style.display=(SET&&SET.showSalary===false)?'none':'';}
 function openPinGate(){
   if(!REPORT||!REPORT.res.length){toast('مفيش بيانات لسه');return;}
+  const r=empCardFor(0); if(!r){toast('مفيش بيانات لسه');return;}
   ovBox.className='ovbox cb';
-  ovBox.innerHTML='<div class="ovh">كارت المرتب<button class="ovx" type="button">✕</button></div><div class="lockmsg">جاري التحقق من الوقت...</div>';
+  ovBox.innerHTML='<div class="ovh">كارت المرتب<button class="ovx" type="button">✕</button></div>'
+   +'<p class="note">اكتب الرقم السري بتاعك عشان يظهر كارت المرتب.</p>'
+   +'<input id="pinIn" type="password" inputmode="numeric" autocomplete="off" placeholder="الرقم السري">'
+   +'<div class="pinerr" id="pinErr"></div>'
+   +'<button class="pri" id="pinGo">عرض الكارت</button>';
   ov.classList.add('on');
-  trustedNow().then(t=>{
-    if(!ov.classList.contains('on'))return;
-    const r=empCardFor(t.ms);
-    if(!r){ovBox.innerHTML='<div class="ovh">كارت المرتب<button class="ovx" type="button">✕</button></div>'+lockedHtml();return;}
-    ovBox.innerHTML='<div class="ovh">كارت المرتب<button class="ovx" type="button">✕</button></div>'
-     +'<p class="note">اكتب الرقم السري بتاعك عشان يظهر كارت المرتب.</p>'
-     +'<input id="pinIn" type="password" inputmode="numeric" autocomplete="off" placeholder="الرقم السري">'
-     +'<div class="pinerr" id="pinErr"></div>'
-     +'<button class="pri" id="pinGo">عرض الكارت</button>';
-    setTimeout(()=>{const i=$('#pinIn');if(i)i.focus();},120);
-    const go=async()=>{const b=$('#pinGo');b.disabled=true;$('#pinErr').textContent='';
-      try{await checkPin($('#pinIn').value);showEmpCard(r);}
-      catch(e){$('#pinErr').textContent='الرقم السري غلط';}
-      b.disabled=false;};
-    $('#pinGo').onclick=go;
-    $('#pinIn').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();go();}};
-  });
+  setTimeout(()=>{const i=$('#pinIn');if(i)i.focus();},120);
+  const go=async()=>{const b=$('#pinGo');b.disabled=true;$('#pinErr').textContent='';
+    try{await checkPin($('#pinIn').value);showEmpCard(r);}
+    catch(e){$('#pinErr').textContent='الرقم السري غلط';}
+    b.disabled=false;};
+  $('#pinGo').onclick=go;
+  $('#pinIn').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();go();}};
 }
 function showEmpCard(r){
   ovBox.className='ovbox cb';
@@ -1334,6 +1358,7 @@ function startApp(p){
     $('#hbtns').innerHTML='<button id="btnUpd2">🔄 تحديث</button><button id="btnCard">💰 المرتب</button><button id="btnLogout">خروج</button>';
     $('#btnUpd2').onclick=empUpdate;
     $('#btnCard').onclick=openPinGate;
+    applySalaryBtn();
     $('#btnLogout').onclick=doLogout;
     /* نشيل كل حاجة مش السجل: صفحات الإدارة والشريط السفلي والفوتر وأدوات الرفع والتصدير */
     ['#p-emps','#p-rules','#p-add','#p-set','#p-terms','#p-privacy','#p-about','#p-contact'].forEach(q=>{const e=$(q);if(e)e.remove();});
