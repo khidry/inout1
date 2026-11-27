@@ -487,7 +487,7 @@ function computeEmployee(events, emp, y, m, rep, S, mp){
 </script>
 <script>
 /* ===== الواجهة والتخزين والتصدير ===== */
-const APP_VERSION='3.5.1';
+const APP_VERSION='3.5.2';
 /* ===== مزامنة جوجل شيت: الصق رابط تطبيق الويب هنا (أو من الإعدادات في نسخة المدير) ===== */
 const SYNC_URL='https://script.google.com/macros/s/AKfycbwhghqCRtl4OAW-_s5sUEFf3BTL-lLKSazC2MBc5CU3aLlHk00iFyr5UsH3KMv6sjZ1nQ/exec';
 const SYNC_TOKEN='ATT-7F3D9A2C4E81B6D5';
@@ -885,9 +885,13 @@ function buildUploadRows(){
 }
 /* v3.5.1: قواعد الحساب + إعدادات تتشارك مع الموظفين عبر جوجل شيت */
 function rulesObj(){return {last:(DATA&&DATA.last)||0,offDays:SET.offDays,eveningFrom:SET.eveningFrom,eveningOut:SET.eveningOut,morningOut:SET.morningOut,dateOrder:SET.dateOrder,rTamara:SET.rTamara,rTabby:SET.rTabby,rMora:SET.rMora,rKora:SET.rKora,rHawa:SET.rHawa,rHuaw:SET.rHuaw,showSalary:SET.showSalary!==false};}
-async function pushConfig(){ /* مزامنة الإعدادات فورا بدون رفع ملف الجروب */
+async function pushConfig(){ /* مزامنة الإعدادات فورا بدون رفع ملف الجروب — v3.5.2: الكونفيج بيتبعت نص JSON. إرساله كأوبجكت كان بيوصل للسكريبت "[object Object]" ويدمّر صف الكونفيج في الشيت */
   if(!syncCfg().url)return false;
-  try{ await sget({token:SYNC_TOKEN,action:'config',config:{emps:SET.emps,rules:rulesObj()}}); return true; }catch(e){ return false; }
+  try{ await sget({token:SYNC_TOKEN,action:'config',config:JSON.stringify({emps:SET.emps,rules:rulesObj()})}); return true; }catch(e){ return false; }
+}
+function normCfg(j){ /* v3.5.2: الكونفيج ممكن يوصل نص (تخزين بايظ من الباج القديم) — نفكّه، ولو مش أوبجكت نتجاهله خالص */
+  if(j&&typeof j.config==='string'){try{j.config=JSON.parse(j.config);}catch(e){j.config=null;}}
+  if(j&&j.config&&typeof j.config!=='object')j.config=null;
 }
 async function syncUpload(silent){
   if(!syncCfg().url){ if(!silent)toast('مفيش رابط مزامنة — ضيفه من الإعدادات'); return false; }
@@ -911,7 +915,9 @@ async function syncDownloadAll(){ /* استرجاع نسخة المدير كام
     DATA={events:dedupeEv((j.events||[]).map(r=>({k:r[2],ts:+r[1],s:r[4],...((typeof r[3]==='string'&&/^\d{1,2}:\d{2}$/.test(r[3]))?{t:[+r[3].split(':')[0],+r[3].split(':')[1],'']}:{})}))),months:{},last:0,fileName:'جوجل شيت'};
     for(const e of DATA.events){const dd=new Date(e.ts);DATA.months[dd.getUTCFullYear()+'-'+String(dd.getUTCMonth()+1).padStart(2,'0')]=1;if(e.ts>DATA.last)DATA.last=e.ts;}
   }
+  normCfg(j);
   if(j.config&&j.config.emps&&j.config.emps.length){SET.emps=j.config.emps;Object.assign(SET,j.config.rules||{});save(K('settings'),SET);renderEmps();applyTheme();}
+  else if(SET.emps&&SET.emps.length){pushConfig();} /* v3.5.2: صف الكونفيج على جوجل بايظ أو فاضي — نصلحه من نسخة الجهاز */
   EDITS={};for(const r of (j.edits||[])){if(!/^\d{4}-\d{1,2}$/.test(String(r[1])))continue;(EDITS[r[0]]=EDITS[r[0]]||{})[r[1]]=(EDITS[r[0]][r[1]]||{});(EDITS[r[0]][r[1]][r[2]]=EDITS[r[0]][r[1]][r[2]]||{})[r[3]]=r[4];}
   applyPendingEdits();
   ADDS=mergeLocalAdds((j.adds||[]).map(r=>({id:String(r[0]),emp:String(r[1]),date:normCellDate(r[2]),cat:String(r[3]),qty:+r[4]||0,amount:+r[5]||0})));
@@ -924,10 +930,11 @@ async function syncDownloadAll(){ /* استرجاع نسخة المدير كام
 async function syncDownload(){ /* الموظف: بياناته هو بس */
   const key=SET.emps[0].key;
   const j=await sget({action:'read',emp:key});
-  if(j.config&&j.config.emps&&j.config.emps[0]){SET.emps=[j.config.emps[0]];Object.assign(SET,j.config.rules||{});}
+  normCfg(j);
+  if(j.config&&j.config.emps&&j.config.emps[0]){SET.emps=[j.config.emps[0]];Object.assign(SET,j.config.rules||{});save(K('settings'),SET);}
   let evs=j.events.map(r=>({k:r[2],ts:+r[1],s:r[4],...((typeof r[3]==='string'&&/^\d{1,2}:\d{2}$/.test(r[3]))?{t:[+r[3].split(':')[0],+r[3].split(':')[1],'']}:{})}));
   evs=dedupeEv(evs);
-  if(!evs.length){DATA=null;save(K('data'),null);$('#sheets').innerHTML='<div class="empty">مفيش بيانات لسه على جوجل شيت.<br>استنى المدير يرفع نسخة الجروب.</div>';return;}
+  if(!evs.length){DATA=null;save(K('data'),null);$('#sheets').innerHTML='<div class="empty">مفيش بيانات لسه على جوجل شيت.<br>استنى المدير يرفع نسخة الجروب.</div>';applySalaryBtn();return;}
   const months={};let last=0;
   for(const e of evs){const dd=new Date(e.ts);months[dd.getUTCFullYear()+'-'+String(dd.getUTCMonth()+1).padStart(2,'0')]=1;if(e.ts>last)last=e.ts;}
   let gl=+((j.config&&j.config.rules&&j.config.rules.last)||0);
@@ -1170,6 +1177,7 @@ function lockedHtml(){
 }
 function applySalaryBtn(){const b=$('#btnCard');if(b)b.style.display=(SET&&SET.showSalary===false)?'none':'';}
 function openPinGate(){
+  if(ROLE==='e'&&SET&&SET.showSalary===false){toast('كارت المرتب مقفول من المدير');return;} /* v3.5.2: حتى لو الزرار ظاهر بسبب نسخة قديمة متكاشة، الكارت نفسه مقفول */
   if(!REPORT||!REPORT.res.length){toast('مفيش بيانات لسه');return;}
   const r=empCardFor(0); if(!r){toast('مفيش بيانات لسه');return;}
   ovBox.className='ovbox cb';
