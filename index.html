@@ -1530,10 +1530,10 @@ async function renderDevList(){
     if(j){ /* v8: تليفون المالك */
       const od=document.createElement('div');od.style.cssText='margin-top:14px;border-top:1px solid #ddd;padding-top:10px';
       const ob=bound.has('OWNER');
-      od.innerHTML='<div style="font-weight:700">المالك (خالد): '+(ob?'🔒 مربوط':(j.ownerOpen?'⏳ النافذة مفتوحة، خلّيه يدخل دلوقتي':'غير مربوط'))+'</div>';
+      od.innerHTML='<div style="font-weight:700">المالك (خالد): '+(ob?'🔒 مربوط':'غير مربوط (بيتربط لوحده أول ما يدخل)')+'</div>';
       const bt=document.createElement('button');bt.className='mini';bt.type='button';bt.style.marginTop='6px';
       if(ob){bt.textContent='فك ربط المالك';bt.onclick=async()=>{if(!confirm('فك ربط تليفون المالك؟'))return;try{await sget({action:'unbind',emp:'OWNER'});toast('تم فك الربط');}catch(x){toast('تعذر فك الربط');}renderDevList();};}
-      else{bt.textContent=j.ownerOpen?'قفل نافذة الربط':'فتح ربط تليفون المالك';bt.onclick=async()=>{try{await sget({action:'ownerwin',on:j.ownerOpen?'0':'1'});toast(j.ownerOpen?'اتقفلت':'اتفتحت، خلّي خالد يدخل دلوقتي من تليفونه');}catch(x){toast('تعذر التغيير');}renderDevList();};}
+      else{bt.style.display='none';}
       od.appendChild(bt);L.appendChild(od);
     }
     const p=document.createElement('div');p.style.marginTop='14px';
