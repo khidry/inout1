@@ -299,6 +299,11 @@ table.lg td.ed{box-shadow:inset 0 -2px 0 #f0a500}
     <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:700"><input type="checkbox" id="showSalary" style="width:20px;height:20px"> إظهار زر المرتب 💰 للموظفين</label>
     <p class="note">لو شلتها، الموظف مش بيشوف زر كارت المرتب خالص. التغيير بيتبعت لجوجل شيت فورا وبيوصل للموظفين مع أقرب 🔄 تحديث عندهم.</p>
   </div>
+  <div class="box"><h2>معاينة كموظف 👁</h2>
+    <p class="note">بتشوف شاشة الموظف زي ما هو شايفها (بنفس إعداد زر المرتب)، قراءة بس، من غير رقم سري ومن غير ما يتربط أي جهاز ومن غير أي اتصال بجوجل.</p>
+    <select id="pvEmp" style="width:100%;margin:6px 0 10px"></select>
+    <button class="pri" id="pvGo" type="button">معاينة كموظف</button>
+  </div>
   <div class="box"><h2>أجهزة الموظفين</h2>
     <p class="note">كل موظف بيتربط بأول جهاز يدخل منه. لو غيّر موبايله، فك ربطه من هنا وهيتربط بالجهاز الجديد عند أول دخول.</p>
     <div style="display:flex;gap:6px;margin:8px 0"><input id="mgrKey" type="password" placeholder="مفتاح المدير (نفس اللي في السكريبت)" autocomplete="off" style="flex:1"><button class="mini" id="mgrKeySave" type="button">حفظ</button></div>
@@ -528,8 +533,11 @@ const CATS=[
 const RATE_DEFS={rTamara:5,rTabby:5,rMora:100,rKora:100,rHawa:5,rHuaw:5};
 function ensureRates(){if(!SET)return;for(const k in RATE_DEFS)if(typeof SET[k]!=='number'||isNaN(SET[k]))SET[k]=RATE_DEFS[k];}
 function catOf(id){return CATS.find(c=>c.id===id);}
-function load(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d;}catch(e){return d;}}
-function save(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true;}catch(e){toast('المساحة المحلية ممتلئة');return false;}}
+/* v3.6.1: معاينة كموظف (للمدير): نفس الصفحة جوه iframe، التخزين في الذاكرة بس، من غير رقم سري ولا ربط جهاز ولا أي اتصال بجوجل */
+let PV=null; try{ if(window.parent!==window&&/[?&]preview=1/.test(location.search)&&window.parent.__pvPkg) PV=window.parent.__pvPkg; }catch(e){PV=null;}
+const PVMEM={};
+function load(k,d){try{if(PV){return PVMEM[k]!==undefined?JSON.parse(PVMEM[k]):d;}const v=localStorage.getItem(k);return v?JSON.parse(v):d;}catch(e){return d;}}
+function save(k,v){try{if(PV){PVMEM[k]=JSON.stringify(v);return true;}localStorage.setItem(k,JSON.stringify(v));return true;}catch(e){toast('المساحة المحلية ممتلئة');return false;}}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),2800);}
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 function num(n){n=Math.round(n*100)/100;return Number.isInteger(n)?String(n):n.toFixed(2);}
@@ -537,7 +545,7 @@ const MONTHS_AR=['يناير','فبراير','مارس','أبريل','مايو',
 
 /* ----- التنقل ----- */
 function show(id){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id===id));
-  document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===id));window.scrollTo(0,0);if(id==='p-home')fit();}
+  document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===id));window.scrollTo(0,0);if(id==='p-set'&&ROLE==='m'&&typeof pvFill==='function')pvFill();if(id==='p-home')fit();}
 document.addEventListener('click',e=>{const t=e.target.closest('[data-p]');if(t){e.preventDefault();show(t.dataset.p);}});
 
 /* ----- الثيم ----- */
@@ -839,6 +847,24 @@ $('#empBody').addEventListener('click',e=>{const d=e.target.dataset.del;if(d===u
 $('#addEmp').onclick=()=>{SET.emps.push({key:'',name:'',salary:3000,shift:8});save(K('settings'),SET);renderEmps();};
 $('#addEmpNA').onclick=()=>{SET.emps.push({key:'na'+Date.now().toString(36),name:'',salary:3000,shift:8,noAtt:true});save(K('settings'),SET);renderEmps();toast('اكتب الاسم والراتب');};
 function tm(v,def){const m=/^(\d{1,2})[:.](\d{2})$/.exec(v.trim());return m?[+m[1],+m[2]]:def;}
+function pvFill(){const sl=$('#pvEmp');if(!sl||!SET||!SET.emps)return;const v=sl.value;sl.innerHTML=SET.emps.filter(e=>!e.noAtt).map(e=>'<option value="'+esc(e.key)+'">'+esc(e.name||e.key)+'</option>').join('');if(v)sl.value=v;}
+window.closePreview=function(){const w=$('#pvWrap');if(w)w.remove();window.__pvPkg=null;document.body.style.overflow='';};
+function openPreview(){
+  if(ROLE!=='m')return; if(!DATA){toast('مفيش بيانات لسه');return;}
+  const key=$('#pvEmp').value; const emp=SET.emps.find(e=>e.key===key); if(!emp){toast('اختار موظف');return;}
+  const rules=rulesObj(); const sal=SET.showSalary===true;
+  const snap={data:DATA,edits:EDITS,adds:ADDS,punches:PUNCHES};
+  window.__pvPkg={pk:{role:'e',uid:'pv_'+key,emp:JSON.parse(JSON.stringify(emp)),rules:JSON.parse(JSON.stringify(rules))},
+    seed:function(mem){const u='att_e_pv_'+key+'_';mem[u+'data']=JSON.stringify(snap.data);mem[u+'edits']=JSON.stringify(snap.edits||{});mem[u+'adds']=JSON.stringify(snap.adds||[]);mem[u+'punches']=JSON.stringify(snap.punches||[]);mem[u+'settings']=JSON.stringify({showSalary:sal});}};
+  closePreview(); window.__pvPkg=window.__pvPkg||null;
+  const w=document.createElement('div');w.id='pvWrap';w.style.cssText='position:fixed;inset:0;z-index:99999;background:#fff;display:flex;flex-direction:column';
+  w.innerHTML='<div style="background:#b45309;color:#fff;padding:8px 12px;display:flex;justify-content:space-between;align-items:center;font-weight:700"><span>👁 معاينة كموظف: '+esc(emp.name||emp.key)+' — قراءة بس</span><button type="button" id="pvX" style="background:#fff;color:#b45309;border:0;border-radius:8px;padding:6px 12px;font-weight:700">إغلاق</button></div><iframe id="pvFr" style="flex:1;border:0;width:100%"></iframe>';
+  document.body.appendChild(w);document.body.style.overflow='hidden';
+  $('#pvX').onclick=closePreview;
+  window.__pvPkg={pk:{role:'e',uid:'pv_'+key,emp:JSON.parse(JSON.stringify(emp)),rules:JSON.parse(JSON.stringify(rules))},seed:function(mem){const u='att_e_pv_'+key+'_';mem[u+'data']=JSON.stringify(snap.data);mem[u+'edits']=JSON.stringify(snap.edits||{});mem[u+'adds']=JSON.stringify(snap.adds||[]);mem[u+'punches']=JSON.stringify(snap.punches||[]);mem[u+'settings']=JSON.stringify({showSalary:sal});}};
+  $('#pvFr').src=location.pathname+'?preview=1';
+}
+if($('#pvGo'))$('#pvGo').onclick=openPreview;
 $('#showSalary').onchange=e=>{ /* v3.5.1: إظهار/إخفاء زر المرتب عند الموظفين — بيتزامن عبر جوجل شيت */
   SET.showSalary=!!e.target.checked;save(K('settings'),SET);
   toast(SET.showSalary?'زر المرتب هيظهر للموظفين ✅':'زر المرتب اتخفى من الموظفين');
@@ -885,7 +911,7 @@ $('#updApply').onclick=async()=>{try{const ks=await caches.keys();await Promise.
 
 
 /* ===== مزامنة جوجل شيت ===== */
-function syncCfg(){const s=load(K('sync'),{});return {url:(s.url||SYNC_URL||'').trim()};}
+function syncCfg(){if(PV)return {url:''};const s=load(K('sync'),{});return {url:(s.url||SYNC_URL||'').trim()};}
 /* v3.6.0: الحماية من السيرفر — الموظف بيبعت بصمة رقمه السري + بصمة جهازه، والمدير بيبعت مفتاحه. التوكن العام لوحده مش كفاية بعد تفعيل الحماية الكاملة */
 async function sha256hex(t){return hexs(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)));}
 function devSecret(){let d=localStorage.getItem('att_dev2');if(!d){d=hexs(crypto.getRandomValues(new Uint8Array(24)));localStorage.setItem('att_dev2',d);}return d;}
@@ -995,7 +1021,7 @@ async function syncDownload(){ /* الموظف: بياناته هو بس */
   save(K('edits'),EDITS); save(K('data'),DATA);
   initControls(true);build();applySalaryBtn();
 }
-async function empUpdate(){ /* زرار الموظف: يحدث التطبيق والداتا في نفس الوقت */
+async function empUpdate(){ if(PV){toast('معاينة: بيانات المدير الحالية');return;} /* زرار الموظف: يحدث التطبيق والداتا في نفس الوقت */
   const b=$('#btnUpd2'); b.disabled=true; toast('جاري التحديث...');
   let newVer=false;
   try{ newVer=await checkUpdate(false); }catch(e){}
@@ -1191,7 +1217,7 @@ document.addEventListener('click',async e=>{
   build(); renderAddList(); toast('تم الحذف');
 });
 /* كارت المرتب للموظف بالرقم السري */
-async function checkPin(pin){
+async function checkPin(pin){ if(PV) return true;
   const ss=JSON.parse(localStorage.getItem('att_sess')||'{}'); const blob=ACC[ss.uid||UID]; if(!blob)throw new Error('bad');
   const raw=b2u(blob); const te=new TextEncoder();
   const km=await crypto.subtle.importKey('raw',te.encode(normDigits(String(pin)).trim()),'PBKDF2',false,['deriveKey']);
@@ -1226,6 +1252,7 @@ function openPinGate(){
   if(ROLE==='e'&&!(SET&&SET.showSalary===true)){toast('كارت المرتب مقفول من المدير');return;} /* v3.5.2: حتى لو الزرار ظاهر بسبب نسخة قديمة متكاشة، الكارت نفسه مقفول */
   if(!REPORT||!REPORT.res.length){toast('مفيش بيانات لسه');return;}
   const r=empCardFor(0); if(!r){toast('مفيش بيانات لسه');return;}
+  if(PV){showEmpCard(r);return;} /* معاينة المدير: من غير رقم سري */
   ovBox.className='ovbox cb';
   ovBox.innerHTML='<div class="ovh">كارت المرتب<button class="ovx" type="button">✕</button></div>'
    +'<p class="note">اكتب الرقم السري بتاعك عشان يظهر كارت المرتب.</p>'
@@ -1475,7 +1502,7 @@ async function restoreSession(){
     const pk=JSON.parse(new TextDecoder().decode(pt)); if(!(await devGate(pk))) return false; startApp(pk); return true;
   }catch(e){ try{localStorage.removeItem('att_sess');}catch(_){} return false; }
 }
-function doLogout(){ try{localStorage.removeItem('att_sess');}catch(e){} location.reload(); }
+function doLogout(){ if(PV){try{window.parent.closePreview();}catch(e){}return;} try{localStorage.removeItem('att_sess');}catch(e){} location.reload(); }
 function startApp(p){
   ROLE=p.role==='m'?'m':'e';
   if(ROLE==='m'){
@@ -1510,7 +1537,7 @@ function startApp(p){
     $('#hbtns').innerHTML='<button id="btnUp">⬆️ رفع</button><button id="btnRef">🔄 تحديث</button>';
     $('#btnUp').onclick=()=>{const fi=$('#fileIn');if(fi)fi.click();};
     $('#btnRef').onclick=manRefresh;
-    applyTheme();renderEmps();renderAddGrid();$('#syncUrl').value=syncCfg().url||'';
+    applyTheme();renderEmps();renderAddGrid();pvFill();$('#syncUrl').value=syncCfg().url||'';
     if(syncCfg().url)$('#syncStat').textContent='المزامنة مفعلة ✅';else $('#syncStat').textContent='لسه مفيش رابط — انشر سكريبت جوجل والصق الرابط هنا.';}
   else document.documentElement.dataset.theme='light';
   const vtx=$('#verTxt'); if(vtx)vtx.textContent=APP_VERSION;
@@ -1548,8 +1575,8 @@ $('#lockForm').onsubmit=async e=>{
   }
   go.disabled=false;
 };
-restoreSession();
-if(location.protocol.startsWith('http')){
+if(PV){ PV.seed(PVMEM); startApp(PV.pk); } else restoreSession();
+if(!PV&&location.protocol.startsWith('http')){
   if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{}); // اختياري: sw.js بجانب الملف
   setTimeout(()=>checkUpdate(false),2500);
 }
