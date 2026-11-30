@@ -859,9 +859,14 @@ function sumSplit(r){const c=cardRows(r);
   return {name:r.title,base,xo,xh,sales:c.sales,dd,lh,solfa:c.solfa,ajln:c.ajln,sys,chips:c.chips,ajlsh:c.ajlsh,drw,net:sys+drw,fin:c.fin};}
 function sumTable(){
   if(ROLE!=='m'||!REPORT||!REPORT.cards.length)return null;
-  const rows=REPORT.cards.map(sumSplit); const T=k=>rows.reduce((t,x)=>t+x[k],0);
+  const hid=(SET&&Array.isArray(SET.sumHide))?SET.sumHide:[];
+  const rows=REPORT.cards.filter(r=>!hid.includes(r.emp.key)).map(sumSplit); const T=k=>rows.reduce((t,x)=>t+x[k],0);
+  let sel='<details style="margin-bottom:10px"'+(rows.length?'':' open')+'><summary style="cursor:pointer;font-weight:700">⚙ اختيار الموظفين اللي يظهروا في الملخص</summary><div style="padding:6px 0">';
+  for(const r of REPORT.cards)sel+='<label style="display:flex;align-items:center;gap:8px;margin:4px 0"><input type="checkbox" class="sumChk" data-k="'+esc(r.emp.key)+'" '+(hid.includes(r.emp.key)?'':'checked')+' style="width:20px;height:20px"> '+esc(r.title)+'</label>';
+  sel+='<p class="note">اللي مش متعلم عليه مش بيظهر في الجدول ولا التفاصيل ولا الإجمالي. بس للملخص، كروت الرواتب والحسابات ما بتتغيرش. الاختيار محفوظ على الجهاز ده.</p></div></details>';
   const f=v=>'<span style="'+(v<0?'color:#c62828;':'')+'">'+v+'</span>';
-  let h='<table class="sumT"><tr><th>الموظف</th><th>من النظام</th><th>من درج الشحن</th><th>الصافي</th></tr>';
+  if(!rows.length)return sel+'<div class="empty">كل الموظفين مخفيين من الملخص. علّم على اللي عايز تظهره.</div>';
+  let h=sel+'<table class="sumT"><tr><th>الموظف</th><th>من النظام</th><th>من درج الشحن</th><th>الصافي</th></tr>';
   for(const x of rows)h+='<tr><td>'+esc(x.name)+'</td><td>'+f(x.sys)+'</td><td>'+f(x.drw)+'</td><td><b>'+f(x.net)+'</b></td></tr>';
   h+='<tr class="tt"><td>الإجمالي</td><td>'+f(T('sys'))+'</td><td>'+f(T('drw'))+'</td><td><b>'+f(T('net'))+'</b></td></tr></table>';
   h+='<div class="ovh" style="margin-top:14px;font-size:15px">التفاصيل</div><div style="overflow-x:auto"><table class="sumT sumD"><tr><th>الموظف</th><th>أساسي</th><th>أوف+إضافي</th><th>ع. مبيعات</th><th>غياب+تأخير</th><th>سلف</th><th>آجل النظام</th><th>= النظام</th><th>ع. شرائح</th><th>آجل الشحن</th><th>= الدرج</th></tr>';
@@ -875,6 +880,9 @@ function openSum(){
   ovBox.innerHTML='<div class="ovh">ملخص السحب — '+MONTHS_AR[REPORT.m-1]+' '+REPORT.y+'<button class="ovx" type="button">✕</button></div>'+h;
   ov.classList.add('on');
 }
+document.addEventListener('change',e=>{const t=e.target;if(!t||!t.classList||!t.classList.contains('sumChk')||ROLE!=='m')return;
+  const k=t.getAttribute('data-k'); const a=new Set(Array.isArray(SET.sumHide)?SET.sumHide:[]); if(t.checked)a.delete(k);else a.add(k);
+  SET.sumHide=[...a]; save(K('settings'),SET); const o=document.querySelector('#ovBox details'); const was=o&&o.open; openSum(); const n=document.querySelector('#ovBox details'); if(n&&was)n.open=true;});
 if($('#btnSum'))$('#btnSum').onclick=openSum;
 function openPreview(){
   if(ROLE!=='m')return; if(!DATA){toast('مفيش بيانات لسه');return;}
