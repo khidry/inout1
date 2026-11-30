@@ -198,6 +198,7 @@ table.lg td.ed{box-shadow:inset 0 -2px 0 #f0a500}
 .gtab td{padding:2px 3px;text-align:center}
 .gtab td.nm{font-weight:700;font-size:13px;color:var(--pri);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-top:8px}
 .gtab input{width:100%;box-sizing:border-box;text-align:center;padding:8px 2px}
+.sumT{width:100%;border-collapse:collapse;font-size:14px}.sumT th,.sumT td{border:1px solid var(--bd,#cfd8dc);padding:7px 6px;text-align:center}.sumT th{background:var(--pri2);color:var(--tx)}.sumT tr.tt td{background:#e8f5e9;font-weight:700}.sumD{font-size:12px;min-width:620px}
 </style>
 </head>
 <body class="locked">
@@ -229,6 +230,7 @@ table.lg td.ed{box-shadow:inset 0 -2px 0 #f0a500}
     <select id="monthSel" aria-label="الشهر"></select>
     <input type="date" id="repDate" aria-label="تاريخ التقرير">
     <button class="pri" id="btnA4">📄 كروت الرواتب</button>
+    <button class="pri" id="btnSum" type="button">💼 ملخص السحب</button>
   </div>
   <div id="status"></div>
   <div id="notes"></div>
@@ -849,6 +851,31 @@ $('#addEmpNA').onclick=()=>{SET.emps.push({key:'na'+Date.now().toString(36),name
 function tm(v,def){const m=/^(\d{1,2})[:.](\d{2})$/.exec(v.trim());return m?[+m[1],+m[2]]:def;}
 function pvFill(){const sl=$('#pvEmp');if(!sl||!SET||!SET.emps)return;const v=sl.value;sl.innerHTML=SET.emps.filter(e=>!e.noAtt).map(e=>'<option value="'+esc(e.key)+'">'+esc(e.name||e.key)+'</option>').join('');if(v)sl.value=v;}
 window.closePreview=function(){const w=$('#pvWrap');if(w)w.remove();window.__pvPkg=null;document.body.style.overflow='';};
+/* v3.6.1: ملخص السحب (للمدير بس): من النظام / من درج الشحن / الصافي لكل موظف، من نفس أرقام كارت الراتب بالظبط */
+function sumSplit(r){const c=cardRows(r);
+  const base=c.rows[0].v,xo=c.rows[1].v,xh=c.rows[2].v,dd=c.rows[5].v,lh=c.rows[6].v;
+  const sysIn=base+xo+xh+c.sales, sysOut=dd+lh+c.solfa+c.ajln;
+  const sys=sysIn-sysOut, drw=c.chips-c.ajlsh;
+  return {name:r.title,base,xo,xh,sales:c.sales,dd,lh,solfa:c.solfa,ajln:c.ajln,sys,chips:c.chips,ajlsh:c.ajlsh,drw,net:sys+drw,fin:c.fin};}
+function sumTable(){
+  if(ROLE!=='m'||!REPORT||!REPORT.cards.length)return null;
+  const rows=REPORT.cards.map(sumSplit); const T=k=>rows.reduce((t,x)=>t+x[k],0);
+  const f=v=>'<span style="'+(v<0?'color:#c62828;':'')+'">'+v+'</span>';
+  let h='<table class="sumT"><tr><th>الموظف</th><th>من النظام</th><th>من درج الشحن</th><th>الصافي</th></tr>';
+  for(const x of rows)h+='<tr><td>'+esc(x.name)+'</td><td>'+f(x.sys)+'</td><td>'+f(x.drw)+'</td><td><b>'+f(x.net)+'</b></td></tr>';
+  h+='<tr class="tt"><td>الإجمالي</td><td>'+f(T('sys'))+'</td><td>'+f(T('drw'))+'</td><td><b>'+f(T('net'))+'</b></td></tr></table>';
+  h+='<div class="ovh" style="margin-top:14px;font-size:15px">التفاصيل</div><div style="overflow-x:auto"><table class="sumT sumD"><tr><th>الموظف</th><th>أساسي</th><th>أوف+إضافي</th><th>ع. مبيعات</th><th>غياب+تأخير</th><th>سلف</th><th>آجل النظام</th><th>= النظام</th><th>ع. شرائح</th><th>آجل الشحن</th><th>= الدرج</th></tr>';
+  for(const x of rows)h+='<tr><td>'+esc(x.name)+'</td><td>'+x.base+'</td><td>'+(x.xo+x.xh)+'</td><td>'+x.sales+'</td><td>'+(x.dd+x.lh)+'</td><td>'+x.solfa+'</td><td>'+x.ajln+'</td><td><b>'+f(x.sys)+'</b></td><td>'+x.chips+'</td><td>'+x.ajlsh+'</td><td><b>'+f(x.drw)+'</b></td></tr>';
+  h+='</table></div><p class="note">من النظام = الأساسي + الأوف والإضافي + ع. المبيعات − الغياب والتأخير − السلف − آجل النظام. من درج الشحن = ع. الشرائح − آجل الشحن. الصافي = من النظام + من الدرج (نفس "المرتب بعد المسحوبات والآجل" في كارت الموظف). السالب بالأحمر.</p>';
+  return h;
+}
+function openSum(){
+  if(ROLE!=='m')return; const h=sumTable(); if(!h){toast('مفيش بيانات للشهر ده');return;}
+  ovBox.className='ovbox cb'; ovBox.style.maxWidth='min(96vw,720px)';
+  ovBox.innerHTML='<div class="ovh">ملخص السحب — '+MONTHS_AR[REPORT.m-1]+' '+REPORT.y+'<button class="ovx" type="button">✕</button></div>'+h;
+  ov.classList.add('on');
+}
+if($('#btnSum'))$('#btnSum').onclick=openSum;
 function openPreview(){
   if(ROLE!=='m')return; if(!DATA){toast('مفيش بيانات لسه');return;}
   const key=$('#pvEmp').value; const emp=SET.emps.find(e=>e.key===key); if(!emp){toast('اختار موظف');return;}
@@ -1104,7 +1131,7 @@ $('#sheets').addEventListener('keydown',e=>{
 });
 /* ===== v3.4.0: قسم الإضافة + كارت المرتب للموظف ===== */
 const ov=$('#ov'),ovBox=$('#ovBox');
-function closeOv(){ov.classList.remove('on');ovBox.innerHTML='';ovBox.className='ovbox';}
+function closeOv(){ov.classList.remove('on');ovBox.innerHTML='';ovBox.className='ovbox';ovBox.style.maxWidth='';}
 ov.addEventListener('click',e=>{if(e.target===ov)closeOv();});
 document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('.ovx'))closeOv();});
 function empOpts(sel){return SET.emps.map(e=>'<option value="'+esc(e.key)+'"'+(e.key===sel?' selected':'')+'>'+esc(e.name)+'</option>').join('');}
@@ -1526,6 +1553,7 @@ function startApp(p){
     const ft=$('.foot'); if(ft) ft.remove();
     const hb=$('#p-home .box'); if(hb) hb.remove();
     const tbb=$('#toolbar'); if(tbb) tbb.remove();
+    {const sb=$('#btnSum'); if(sb) sb.remove();} /* ملخص السحب للمدير بس */
     document.documentElement.dataset.theme='light';
   }
   DATA=load(K('data'),null);
