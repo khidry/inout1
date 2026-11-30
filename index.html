@@ -500,7 +500,7 @@ function computeEmployee(events, emp, y, m, rep, S, mp, ds, todayTs){
       }
     } else if(st&&d<repDay&&(st==='x_errand'||st==='x_emerg')){
       r.type='full'; r.sec=shiftSec; r.reason=DAYST[st]; r.total=hmFromSec(shiftSec)+' — '+DAYST[st]; /* حضور كامل بساعات الشغل: صافي الساعات صفر */
-    } else if(d<repDay){
+    } else if(d<repDay||st==='x_excused'){ /* أوف مسجّل مقدماً: بيتحسب فوراً من رصيد الأوف، ولو الرصيد خلص بيبقى غياب */
       absent++; r.type= absent<=S.offDays?'off':'abs'; r.total= absent<=S.offDays?'أوف':'غياب'; if(r.reason) r.total+=' — '+r.reason;
     } else { r.type='future'; r.total=emp.shift+':00'; if(st) r.total+=' — '+DAYST[st]; else if(todayTs&&Date.UTC(y,m-1,d)===todayTs&&d===repDay) r.total+=' — لسه'; }
     rows.push(r);
@@ -1221,7 +1221,7 @@ function openPunchModal(){
   const nd=new Date(); const now=String(nd.getHours()).padStart(2,'0')+':'+String(nd.getMinutes()).padStart(2,'0');
   let h='<div class="ovh">تصحيح حضور / انصراف<button class="ovx" type="button">✕</button></div>';
   h+='<label>الموظف</label><select id="fEmp">'+empOpts()+'</select>';
-  h+='<label>النوع</label><select id="fKind"><option value="in">حضور</option><option value="out">انصراف</option><option value="x_errand">مشوار شغل (حضور كامل)</option><option value="x_emerg">ظرف طارئ (حضور كامل، 1 إلى 3 أيام)</option></select>';
+  h+='<label>النوع</label><select id="fKind"><option value="in">حضور</option><option value="out">انصراف</option><option value="x_excused">أوف (نية عدم حضور، يتحسب فوراً)</option><option value="x_errand">مشوار شغل (حضور كامل)</option><option value="x_emerg">ظرف طارئ (حضور كامل، 1 إلى 3 أيام)</option></select>';
   h+='<div id="fDaysW" style="display:none"><label>عدد الأيام (من التاريخ ده)</label><input type="number" id="fDays" min="1" max="10" value="1"></div>';
   h+='<label>التاريخ</label><input type="date" id="fDate" value="'+today+'">';
   h+='<label>الوقت</label><input type="time" id="fTime" value="'+now+'">';
@@ -1235,6 +1235,7 @@ function openPunchModal(){
       if(!emp||!date){toast('كمّل الخانات');return;}
       const nd=Math.max(1,Math.min(10,Math.round(+$('#fDays').value||1)));
       if(kind==='x_emerg'&&nd>3){toast('الظرف الطارئ أقصاه 3 أيام');return;}
+      if(kind==='x_excused'&&nd>7){toast('الأوف أقصاه 7 أيام في المرة');return;}
       if(kind==='x_errand'&&nd>1){toast('مشوار الشغل يوم واحد، سجّل كل يوم لوحده');return;}
       const [yy,mm,dd]=date.split('-').map(Number); let ix=0;
       for(let i=0;i<nd;i++){
