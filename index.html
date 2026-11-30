@@ -84,7 +84,7 @@ table.lg tr.work td{background:#e9efe5}
 table.lg tr.work td.bk{background:#f7e6df}
 table.lg td.dd{background:#fff!important;color:#111;font-weight:700}
 table.lg tr.xrow td{background:#f4f5f7!important}
-table.lg tr.future td.dd{background:#eee!important;color:#666}table.lg tr.off td.dd{background:#f8d7da!important;color:#111}table.lg tr.abs td.dd{background:#c62828!important;color:#fff}table.lg tr.pardon td.dd{background:#b9ece3!important;color:#0b4f48}table.lg tr.errand td.dd{background:#cfe6fb!important;color:#111}table.lg tr.emerg td.dd{background:#e2d4f4!important;color:#111}.xplus{color:#555}
+table.lg tr.future td.dd{background:#eee!important;color:#666}table.lg tr.off td.dd{background:#f8d7da!important;color:#111}table.lg tr.abs td.dd{background:#c62828!important;color:#fff}table.lg tr.pardon td.dd{background:#c62828!important;color:#fff}table.lg tr.errand td.dd{background:#cfe6fb!important;color:#111}table.lg tr.emerg td.dd{background:#e2d4f4!important;color:#111}.xplus{color:#555}
 table.lg td.dd{white-space:nowrap}
 td.xc{white-space:nowrap}
 .xplus,.xdel{border:1px solid #cfd2d6;background:#fff;border-radius:6px;font-size:12px;line-height:1;padding:1px 4px;margin:0 2px;color:#555;cursor:pointer}
@@ -92,7 +92,8 @@ td.xc{white-space:nowrap}
 td.xc{cursor:pointer}
 table.lg tr.off td{background:#f8d7da}
 table.lg tr.abs td{background:#c62828;color:#fff;font-weight:700}
-table.lg tr.pardon td{background:#b9ece3;color:#0b4f48;font-weight:700}
+table.lg tr.pardon td{background:#c62828;color:#fff;font-weight:700}
+table.lg tr.pardon td.pdn{background:#b9ece3;color:#0b4f48}
 table.lg tr.future td{background:#eee;color:#888}
 table.lg tr.errand td{background:#cfe6fb}
 table.lg tr.emerg td{background:#e2d4f4}
@@ -741,7 +742,7 @@ function blockHtml(r){
   h+='<table class="lg" data-emp="'+esc(e.key)+'"><thead><tr><th rowspan="2">اليوم</th><th rowspan="2">التاريخ</th><th rowspan="2">حضور</th><th colspan="2">راحة</th><th rowspan="2">انصراف</th><th rowspan="2">إجمالي</th></tr><tr><th>انصراف</th><th>حضور</th></tr></thead><tbody>';
   for(const x of r.rows){
     const nx=(x.xr||[]).length, rs=nx?' rowspan="'+(nx+1)+'"':'', canPlus=(ROLE==='m'&&!OWN);
-    h+='<tr class="'+x.type+'"><td class="dd"'+rs+'>'+x.dow+'</td><td class="dd"'+rs+'>'+(canPlus?'<button type="button" class="xplus" data-xe="'+esc(e.key)+'" data-xd="'+x.d+'" data-xy="'+r.year+'-'+String(r.month).padStart(2,'0')+'">+</button>':'')+x.d+'</td>'+cel(x,'in')+cel(x,'ro','bk')+cel(x,'ri','bk')+cel(x,'out',x.flag?'fl':'')+cel(x,'total','',rs)+'</tr>';
+    h+='<tr class="'+x.type+'"><td class="dd"'+rs+'>'+x.dow+'</td><td class="dd"'+rs+'>'+(canPlus?'<button type="button" class="xplus" data-xe="'+esc(e.key)+'" data-xd="'+x.d+'" data-xy="'+r.year+'-'+String(r.month).padStart(2,'0')+'">+</button>':'')+x.d+'</td>'+cel(x,'in')+cel(x,'ro','bk')+cel(x,'ri','bk')+cel(x,'out',x.flag?'fl':'')+cel(x,'total',x.type==='pardon'?'pdn':'',rs)+'</tr>';
     for(const q of (x.xr||[])){
       const xc=(f)=>'<td class="xc"'+(canPlus?' data-xid="'+esc(q.id)+'" data-xf="'+f+'"':'')+'>'+(q[f]||'--:--')+(f==='out'&&canPlus?' <button type="button" class="xdel" data-xdel="'+esc(q.id)+'">×</button>':'')+'</td>';
       h+='<tr class="xrow">'+xc('in')+xc('ro')+xc('ri')+xc('out')+'</tr>';
@@ -855,10 +856,10 @@ function exportXlsx(){
       [['اليوم',0],['التاريخ',1],['حضور',2],['انصراف',5],['إجمالي',6]].forEach(([t,c])=>{put(row,c,t,hs);put(row+1,c,'',hs);mrg(row,c,row+1,c);});
       put(row,3,'راحة',hs);put(row,4,'',hs);mrg(row,3,row,4);put(row+1,3,'انصراف',hs);put(row+1,4,'حضور',hs);row+=2;
       for(const x of r.rows){
-        const bg=x.type==='off'?C.off:x.type==='abs'?C.abs:x.type==='future'?C.fut:x.type==='errand'?'CFE6FB':x.type==='pardon'?'B9ECE3':x.type==='emerg'?'E2D4F4':C.row;
-        const o2={bg,border:1,color:x.type==='abs'?'FFFFFF':(x.type==='pardon'?'0B4F48':(x.type==='future'?'888888':'000000')),bold:(x.type==='abs'||x.type==='pardon')?1:0};
+        const bg=x.type==='off'?C.off:x.type==='abs'?C.abs:x.type==='future'?C.fut:x.type==='errand'?'CFE6FB':x.type==='pardon'?C.abs:x.type==='emerg'?'E2D4F4':C.row;
+        const o2={bg,border:1,color:(x.type==='abs'||x.type==='pardon')?'FFFFFF':(x.type==='future'?'888888':'000000'),bold:(x.type==='abs'||x.type==='pardon')?1:0};
         const vals=[x.dow,x.d,x.in,x.ro,x.ri,x.out,x.total];
-        vals.forEach((v,c)=>put(row,c,v,(c===5&&x.flag)?X.st({bg,border:1,color:'C62828',bold:1}):(x.type==='work'&&(c===3||c===4)?X.st({...o2,bg:C.brk}):(x.type==='work'&&c<2?X.st({...o2,bg:'FFFFFF',bold:1}):X.st(o2)))));
+        vals.forEach((v,c)=>put(row,c,v,(c===6&&x.type==='pardon')?X.st({bg:'B9ECE3',border:1,color:'0B4F48',bold:1}):(c===5&&x.flag)?X.st({bg,border:1,color:'C62828',bold:1}):(x.type==='work'&&(c===3||c===4)?X.st({...o2,bg:C.brk}):(x.type==='work'&&c<2?X.st({...o2,bg:'FFFFFF',bold:1}):X.st(o2)))));
         row++;
         for(const q of (x.xr||[])){ [x.dow,x.d,q.in,q.ro,q.ri,q.out,''].forEach((v,c)=>put(row,c,c<2?'':v,X.st({bg:C.xr,border:1}))); row++; }
       }
