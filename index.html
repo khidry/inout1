@@ -506,7 +506,7 @@ function computeEmployee(events, emp, y, m, rep, S, mp, ds, todayTs, xr){
   for(const p of pairs){ if(p.in<start||p.in>=end) continue; const d=new Date(p.in).getUTCDate(); (byDay[d]=byDay[d]||[]).push(p); }
   const shiftSec=emp.shift*3600;
   const repDay = rep>=end ? days+1 : (rep<start ? 0 : new Date(rep).getUTCDate());
-  const rows=[], alerts=[]; let absent=0, netSec=0;
+  const rows=[], alerts=[]; let absent=0, netSec=0, pardon=0;
   for(let d=1;d<=days;d++){
     const dow=AR_DAYS[new Date(Date.UTC(y,m-1,d)).getUTCDay()];
     const ps=byDay[d];
@@ -530,7 +530,7 @@ function computeEmployee(events, emp, y, m, rep, S, mp, ds, todayTs, xr){
     } else if(st&&d<repDay&&(st==='x_errand'||st==='x_emerg')){
       r.type=st==='x_errand'?'errand':'emerg'; r.sec=shiftSec; r.reason=DAYST[st]; r.total=hmFromSec(shiftSec)+' — '+DAYST[st]; /* حضور كامل بساعات الشغل: صافي الساعات صفر */
     } else if(st==='x_pardon'&&d<repDay){ /* سماح من المدير: مش غياب، مفيش خصم، ومش بيستهلك رصيد الأوف، ومش بيضيف ساعات */
-      r.type='pardon'; r.sec=0; r.reason=DAYST[st]; r.total=DAYST[st];
+      pardon++; r.type='pardon'; r.sec=0; r.reason=DAYST[st]; r.total=DAYST[st];
     } else if(d<repDay||st==='x_excused'){ /* أوف مسجّل مقدماً: بيتحسب فوراً من رصيد الأوف، ولو الرصيد خلص بيبقى غياب */
       absent++; r.type= absent<=S.offDays?'off':'abs'; r.total= absent<=S.offDays?'أوف':'غياب'; if(r.reason) r.total+=' — '+r.reason;
     } else { r.type='future'; r.total=emp.shift+':00'; if(st) r.total+=' — '+DAYST[st]; else if(todayTs&&Date.UTC(y,m-1,d)===todayTs&&d===repDay) r.total+=' — لسه'; }
@@ -541,7 +541,7 @@ function computeEmployee(events, emp, y, m, rep, S, mp, ds, todayTs, xr){
   const extraOffAmt=extraOff*dayVal, dedAmt=ded*dayVal, hoursAmt=netSec/3600*hourVal;
   const net=salary+extraOffAmt+hoursAmt-dedAmt;
   alerts.sort((a,b)=>a.d-b.d);
-  return {emp,sender,note,rows,alerts,absent,offTaken:Math.min(absent,S.offDays),extraOff,ded,netSec,
+  return {emp,sender,note,rows,alerts,absent,pardon,offTaken:Math.min(absent,S.offDays),extraOff,ded,netSec,
     extraOffAmt,dedAmt,hoursAmt,net,salary,year:y,month:m};
 }
 
@@ -708,7 +708,7 @@ function cardRows(r){
     {c:'g',l:'إضافي',d:(late?'0:00':hmFromSec(r.netSec))+' ساعة',v:xh},
     {c:'g',l:'ع. مبيعات',d:dtl(['tabby','tamara','kora','mora'])||'—',v:sales},
     {c:'g',l:'ع. شرائح',d:dtl(['hawa','huaw'])||'—',v:chips},
-    {c:'r',l:'غياب',d:r.ded+' أيام',v:dd},
+    {c:'r',l:'غياب',d:r.ded+' أيام'+(r.pardon?' (سماح من المدير '+r.pardon+')':''),v:dd},
     {c:'r',l:'تأخير',d:(late?hmFromSec(-r.netSec):'0:00')+' ساعة',v:lh},
     {c:'n',l:'صافي المرتب',d:'',v:net},
     {c:'r',l:'مسحوبات (سلف)',d:'',v:solfa},
@@ -752,7 +752,7 @@ function blockHtml(r){
   // ملخص أسفل السجل: أيام وساعات فقط بدون أي مبالغ — يظهر للمدير وللموظف (v3.2.0)
   h+='<table class="ft">';
   if(r.extraOff>0) h+='<tr class="fg"><td>إضافي من الأوف</td><td>'+r.extraOff+' أيام</td></tr>';
-  if(r.ded>0) h+='<tr class="fr"><td>الغياب</td><td>'+r.ded+' أيام</td></tr>';
+  if(r.ded>0||r.pardon>0) h+='<tr class="fr"><td>الغياب</td><td>'+r.ded+' أيام'+(r.pardon?' (سماح من المدير '+r.pardon+')':'')+'</td></tr>';
   h+='<tr class="'+(late?'fr2':'fg2')+'"><td>صافى الساعات</td><td>'+(late?'تأخير ':'إضافي ')+hmFromSec(r.netSec)+' ساعة</td></tr></table>';
   h+='</div>';
   return h;
@@ -865,7 +865,7 @@ function exportXlsx(){
       }
       const foot=(lab,val,bg,col)=>{for(let c=0;c<7;c++)put(row,c,'',X.st({bg,border:1}));put(row,0,lab,X.st({bg,bold:1,border:1,color:col}));mrg(row,0,row,3);put(row,4,val,X.st({bg,bold:1,border:1,color:col}));mrg(row,4,row,6);row++;};
       if(r.extraOff>0) foot('إضافي من الأوف',r.extraOff+' أيام',C.fg,'1B5E20');
-      if(r.ded>0) foot('الغياب',r.ded+' أيام',C.fr,'B71C1C');
+      if(r.ded>0||r.pardon>0) foot('الغياب',r.ded+' أيام'+(r.pardon?' (سماح من المدير '+r.pardon+')':''),C.fr,'B71C1C');
       foot('صافى الساعات',(late?'تأخير ':'إضافي ')+hmFromSec(r.netSec)+' ساعة',late?C.fr:C.fg,late?'B71C1C':'1B5E20');
     });
     const w=[11,9,9,9,9,9,9,3,11,9,9,9,9,9,9];
