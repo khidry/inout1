@@ -519,13 +519,22 @@ function computeEmployee(events, emp, y, m, rep, S, mp, ds, todayTs, xr){
       let sec=xsec; for(const p of ps) sec+=(p.out-p.in)/1000;
       if(st&&(st==='x_errand'||st==='x_emerg')&&sec<shiftSec){ sec=shiftSec; r.reason=DAYST[st]; }
       if(st==='x_errand'||st==='x_emerg'){ r.type=st==='x_errand'?'errand':'emerg'; r.reason=DAYST[st]; }
-      r.in=hhmm(ps[0].in); const last=ps[ps.length-1];
-      r.out=last.today?'24:00':hhmm(last.out);
-      if(ps.length>1){r.ro=hhmm(ps[0].out);r.ri=hhmm(ps[1].in);}
+      const fo=p=>p.today?'24:00':hhmm(p.out);
+      const last=ps[ps.length-1], p0=ps[0], p1=ps[1], endP=p1||p0;
+      r.in=hhmm(p0.in); r.out=fo(endP);
+      if(p1){r.ro=hhmm(p0.out);r.ri=hhmm(p1.in);}
+      /* v3.7.0: أكتر من حضورين وانصرافين في اليوم = سطر جديد تلقائي لنفس اليوم (كل سطر حضورين وانصرافين) */
+      const autoRows=[];
+      for(let i=2;i<ps.length;i+=2){
+        const a=ps[i], b=ps[i+1];
+        if(b) autoRows.push({auto:true,in:hhmm(a.in),ro:hhmm(a.out),ri:hhmm(b.in),out:fo(b),flag:!!(b.assumed||b.late)});
+        else autoRows.push({auto:true,in:hhmm(a.in),ro:'--:--',ri:'--:--',out:fo(a),flag:!!(a.assumed||a.late)});
+      }
+      if(autoRows.length) r.xr=(r.xr||[]).concat(autoRows);
       r.total=hmFromSec(sec); r.sec=sec; netSec+=sec-shiftSec; if(r.reason) r.total+=' — '+r.reason;
       for(const p of ps){
-        if(p.assumed){ alerts.push({d,text:'⚠ يوم '+d+' - حضور '+hhmm(p.in)+' بدون تسجيل انصراف - تم افتراض الانصراف '+hhmm(p.out)}); if(p===last) r.flag=true; }
-        if(p.late){ alerts.push({d,text:'⚠ يوم '+d+' - الانصراف مسجل لاحقًا - وقت الرسالة '+msgTime12(p.late)}); if(p===last) r.flag=true; }
+        if(p.assumed){ alerts.push({d,text:'⚠ يوم '+d+' - حضور '+hhmm(p.in)+' بدون تسجيل انصراف - تم افتراض الانصراف '+hhmm(p.out)}); if(p===endP) r.flag=true; }
+        if(p.late){ alerts.push({d,text:'⚠ يوم '+d+' - الانصراف مسجل لاحقًا - وقت الرسالة '+msgTime12(p.late)}); if(p===endP) r.flag=true; }
       }
     } else if(st&&d<repDay&&(st==='x_errand'||st==='x_emerg')){
       r.type=st==='x_errand'?'errand':'emerg'; r.sec=shiftSec; r.reason=DAYST[st]; r.total=hmFromSec(shiftSec)+' — '+DAYST[st]; /* حضور كامل بساعات الشغل: صافي الساعات صفر */
@@ -549,7 +558,7 @@ function computeEmployee(events, emp, y, m, rep, S, mp, ds, todayTs, xr){
 </script>
 <script>
 /* ===== الواجهة والتخزين والتصدير ===== */
-const APP_VERSION='3.6.1';
+const APP_VERSION='3.7.1';
 /* ===== مزامنة جوجل شيت: الصق رابط تطبيق الويب هنا (أو من الإعدادات في نسخة المدير) ===== */
 const SYNC_URL='https://script.google.com/macros/s/AKfycbwhghqCRtl4OAW-_s5sUEFf3BTL-lLKSazC2MBc5CU3aLlHk00iFyr5UsH3KMv6sjZ1nQ/exec';
 const SYNC_TOKEN='ATT-7F3D9A2C4E81B6D5';
@@ -744,7 +753,8 @@ function blockHtml(r){
     const nx=(x.xr||[]).length, rs=nx?' rowspan="'+(nx+1)+'"':'', canPlus=(ROLE==='m'&&!OWN);
     h+='<tr class="'+x.type+'"><td class="dd"'+rs+'>'+x.dow+'</td><td class="dd"'+rs+'>'+(canPlus?'<button type="button" class="xplus" data-xe="'+esc(e.key)+'" data-xd="'+x.d+'" data-xy="'+r.year+'-'+String(r.month).padStart(2,'0')+'">+</button>':'')+x.d+'</td>'+cel(x,'in')+cel(x,'ro','bk')+cel(x,'ri','bk')+cel(x,'out',x.flag?'fl':'')+cel(x,'total',x.type==='pardon'?'pdn':'',rs)+'</tr>';
     for(const q of (x.xr||[])){
-      const xc=(f)=>'<td class="xc"'+(canPlus?' data-xid="'+esc(q.id)+'" data-xf="'+f+'"':'')+'>'+(q[f]||'--:--')+(f==='out'&&canPlus?' <button type="button" class="xdel" data-xdel="'+esc(q.id)+'">×</button>':'')+'</td>';
+      const man=canPlus&&!q.auto;
+      const xc=(f)=>'<td class="xc'+(q.auto&&f==='out'&&q.flag?' fl':'')+'"'+(man?' data-xid="'+esc(q.id)+'" data-xf="'+f+'"':'')+'>'+(q[f]||'--:--')+(f==='out'&&man?' <button type="button" class="xdel" data-xdel="'+esc(q.id)+'">×</button>':'')+'</td>';
       h+='<tr class="xrow">'+xc('in')+xc('ro')+xc('ri')+xc('out')+'</tr>';
     }
   }
@@ -1198,18 +1208,25 @@ ov.addEventListener('click',e=>{if(e.target===ov)closeOv();});
 document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('.ovx'))closeOv();});
 function empOpts(sel){return SET.emps.map(e=>'<option value="'+esc(e.key)+'"'+(e.key===sel?' selected':'')+'>'+esc(e.name)+'</option>').join('');}
 let addQueue=load(K('addq'),[]);
-async function flushAdds(){
-  if(OWN||!syncCfg().url)return;
-  while(addQueue.length){
-    const it=addQueue[0];
-    try{ await sget({token:SYNC_TOKEN,...it}); addQueue.shift(); save(K('addq'),addQueue); }
-    catch(e){ toast('تعذر إرسال الإضافة لجوجل — هيتحاول تاني مع أقرب مزامنة'); break; }
-  }
+/* v3.7.0: إرسال واحد في كل مرة. قبل كده لو flushAdds اتنادت مرتين مع بعض (حفظ + تحديث) نفس الإضافة كانت بتتبعت مرتين وتتسجل مرتين على الشيت فالمبلغ يتضاعف */
+let _flushing=null;
+function flushAdds(){
+  if(OWN||!syncCfg().url)return Promise.resolve();
+  if(_flushing)return _flushing;
+  _flushing=(async()=>{
+    while(addQueue.length){
+      const it=addQueue[0];
+      try{ await sget({token:SYNC_TOKEN,...it}); if(addQueue[0]===it)addQueue.shift(); else{const i=addQueue.indexOf(it);if(i>=0)addQueue.splice(i,1);} save(K('addq'),addQueue); }
+      catch(e){ toast('تعذر إرسال الإضافة لجوجل — هيتحاول تاني مع أقرب مزامنة'); break; }
+    }
+  })().finally(()=>{_flushing=null;});
+  return _flushing;
 }
+function dedupeById(a){const m=new Map();for(const x of a)m.set(String(x.id),x);return [...m.values()];}
 /* v3.5.1: دمج بدل الاستبدال — أي إضافة أو تصحيح محلي لسه في قائمة الإرسال ما يضيعش مع التنزيل، وأي حذف متعلق ما يرجعش */
 function pendingSet(act){const s=new Set();for(const q of addQueue)if(q.action===act)s.add(String(q.id));return s;}
-function mergeLocalAdds(server){const del=pendingSet('deladd');const out=server.filter(a=>!del.has(a.id));const pend=pendingSet('add');for(const a of ADDS)if(pend.has(String(a.id))&&!out.some(x=>x.id===String(a.id)))out.push(a);return out;}
-function mergeLocalPunches(server){const del=pendingSet('delpunch');const out=server.filter(a=>!del.has(a.id));const pend=pendingSet('punch');for(const a of PUNCHES)if(pend.has(String(a.id))&&!out.some(x=>x.id===String(a.id)))out.push(a);return out;}
+function mergeLocalAdds(server){const del=pendingSet('deladd');const out=server.filter(a=>!del.has(a.id));const pend=pendingSet('add');for(const a of ADDS)if(pend.has(String(a.id))&&!out.some(x=>x.id===String(a.id)))out.push(a);return dedupeById(out);}
+function mergeLocalPunches(server){const del=pendingSet('delpunch');const out=server.filter(a=>!del.has(a.id));const pend=pendingSet('punch');for(const a of PUNCHES)if(pend.has(String(a.id))&&!out.some(x=>x.id===String(a.id)))out.push(a);return dedupeById(out);}
 /* v3.5.0: جدول كل الموظفين للتصنيف — 3 أعمدة: صف أسماء وتحته صف إدخال، وهكذا. الخانات متاحة للتعديل طوال الشهر: بتتملي بالموجود، والحفظ بيحدث الداتا */
 /* v3.6.1: الإدخالات (عمولات/سلف/آجل) لكل شهر لوحده. شهر الإدخال الافتراضي = الشهر الحالي بتوقيت السعودية، فأول الشهر الجداول بتبدأ فاضية. تقدر تختار شهر قبله من أعلى صفحة الإضافة */
 let ADDYM='';

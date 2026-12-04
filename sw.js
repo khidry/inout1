@@ -1,5 +1,5 @@
-/* اختياري: ضعه بجانب index.html على GitHub Pages. v3.6.1: الشبكة أولا بدون كاش المتصفح، ولا يلمس طلبات جوجل */
-const C='att-v3-6-1';
+/* اختياري: ضعه بجانب index.html على GitHub Pages. v3.7.1: الشبكة أولا بدون كاش المتصفح، ولا يلمس طلبات جوجل */
+const C='att-v3-7-1';
 self.addEventListener('install',e=>{self.skipWaiting();});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',e=>{
